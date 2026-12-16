@@ -59,6 +59,8 @@ public partial class Main : Form
         try
         {
             var save = SaveFolder.Read(path);
+            if (save.Common.Layout.InventoryOnly)
+                throw new InvalidDataException("This save version is currently supported only in the Web inventory editor.");
             SAV = save;
             Loading = true;
             TB_Name.Text = save.Common.PlayerName;

@@ -13,5 +13,6 @@
   <ItemGroup>
     <ProjectReference Include="..\PokoHex.Core\PokoHex.Core.csproj" />
     <ProjectReference Include="..\PokoHex.Parsing\PokoHex.Parsing.csproj" />
+    <Compile Include="..\PokoHex.Web\Util\SaveArchive.cs" Link="SaveArchive.cs" />
   </ItemGroup>
 </Project>

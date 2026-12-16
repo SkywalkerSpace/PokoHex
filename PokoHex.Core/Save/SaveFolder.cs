@@ -28,6 +28,8 @@ public sealed class SaveFolder
 
     public StageSave GetStage(int area)
     {
+        if (Common.Layout.InventoryOnly)
+            throw new InvalidOperationException("Map editing is not available for this save version.");
         if (Stages.TryGetValue(area, out var stage))
             return stage;
         if (!StageIds.Contains(area))

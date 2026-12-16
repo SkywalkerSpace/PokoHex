@@ -7,6 +7,15 @@
         </div>
         <InventoryList SAV="SAV" Start="InventoryStart" SelectedSlot="SelectedSlot" Revision="Revision" Language="Language" SelectedSlotChanged="SelectSlot" />
     </div>
+    @if (!SlotEditable)
+    {
+        <fieldset class="details"><legend>Selected slot</legend>
+            <p>@(InventoryStart == 0 ? "Slot" : "Secondary bar slot") @(SelectedSlot - InventoryStart + 1) of @InventoryCount</p>
+            <p>Unrecognized item or slot data (ID @ItemId). This slot is locked and will be exported unchanged.</p>
+        </fieldset>
+    }
+    else
+    {
     <fieldset class="details"><legend>Selected slot</legend>
         <p>@(InventoryStart == 0 ? "Slot" : "Secondary bar slot") @(SelectedSlot - InventoryStart + 1) of @InventoryCount</p>
         <ItemSelect Choices="Choices" Value="ItemId" ValueChanged="CB_Item_Changed" Language="Language" />
@@ -95,4 +104,5 @@
         <div class="buttons"><button class="primary" @onclick="B_Set_Click">Set</button><button @onclick="B_Clear_Click">Clear</button></div>
         <p class="muted">@((GameInfo.Strings.ItemDataSource.Length - 1).ToString("N0")) items are available.</p>
     </fieldset>
+    }
 </div>

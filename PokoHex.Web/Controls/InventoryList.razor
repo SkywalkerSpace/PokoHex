@@ -7,9 +7,10 @@
         @foreach (var slot in Slots)
         {
             var item = SAV.Inventory[slot];
+            var editable = SAV.CanEditInventorySlot(slot);
             <tr @key="slot" class="@(SelectedSlot == slot ? "selected" : "")" aria-selected="@(SelectedSlot == slot)">
-                <td>@(slot - Start + 1)</td><td><Sprite Source="@SpriteUtil.GetItem(item.ItemId)" /></td>
-                <td><button class="row-button" @onclick="() => SelectedSlotChanged.InvokeAsync(slot)">@SpriteUtil.GetItemName(item.ItemId)</button></td><td>@item.Count</td><td>@ItemPaintInfo.GetDescription(item)</td>
+                <td>@(slot - Start + 1)</td><td><Sprite Source="@(editable ? SpriteUtil.GetItem(item.ItemId) : null)" /></td>
+                <td><button class="row-button" @onclick="() => SelectedSlotChanged.InvokeAsync(slot)">@(editable ? SpriteUtil.GetItemName(item.ItemId) : $"Unrecognized ({item.ItemId}) — preserved")</button></td><td>@item.Count</td><td>@ItemPaintInfo.GetDescription(item)</td>
             </tr>
         }
     </tbody></table>

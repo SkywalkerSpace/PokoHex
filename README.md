@@ -15,6 +15,13 @@ Edits savedata dumped from the Nintendo Switch 2.
 
 **All Platforms/Browser**: Use this repository's GitHub Pages, click here -> [PokoHex.Web](https://berichan.github.io/PokoHex/)
 
+Self-host the web editor
+------------------------
+
+With the .NET 10 SDK installed, run `sh PokoHex.Web/publish-static.sh` from the repository root. The static site is generated in `artifacts/web/wwwroot/`. Serve that directory with Nginx (or copy its contents to the document root), with `index.html` as the index. Enable Nginx's `mime.types` so `.wasm` is served as `application/wasm`. No .NET runtime is needed on the web server.
+
+The web editor can open 3.0 saves with common format `0x02000258` from a folder or ZIP, edit recognized items in the inventory and secondary bar, and export a ZIP copy. Unrecognized slots are locked and copied unchanged. Item paint, Collection registration, and all other 3.0 save data are not edited.
+
 ## Other
 
 Based on the style of [NHSE](https://github.com/kwsch/NHSE)

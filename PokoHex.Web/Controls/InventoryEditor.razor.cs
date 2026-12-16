@@ -40,6 +40,7 @@ public partial class InventoryEditor
     private (SaveFile? Save, GameStrings? Strings, int Revision, ushort Extra) ChoiceState;
     private ItemInfo[] CachedChoices = [];
     private int InventoryCount => InventoryStart == 0 ? SaveLayout.MainInventoryCount : SAV.Inventory.Length - InventoryStart;
+    private bool SlotEditable => SAV.CanEditInventorySlot(SelectedSlot);
     private ItemInfo[] Choices
     {
         get
@@ -54,15 +55,17 @@ public partial class InventoryEditor
             var state = (SAV, strings, ChoiceRevision, extra);
             if (ChoiceState == state)
                 return CachedChoices;
-            CachedChoices = strings.ItemDataSource.Concat(SAV.Inventory.Select(z => z.ItemId).Append(ItemId).Distinct()
-                    .Where(id => !CatalogIds.Contains(id)).Select(id => new ItemInfo(id, SpriteUtil.GetItemName(id))))
-                .OrderBy(z => z.Value != 0).ThenBy(z => z.Text).ThenBy(z => z.Value).ToArray();
+            var choices = SAV.Layout.InventoryOnly
+                ? strings.ItemDataSource.Where(z => SaveFile.IsKnownInventoryItem(z.Value))
+                : strings.ItemDataSource.Concat(SAV.Inventory.Select(z => z.ItemId).Append(ItemId).Distinct()
+                    .Where(id => !CatalogIds.Contains(id)).Select(id => new ItemInfo(id, SpriteUtil.GetItemName(id))));
+            CachedChoices = choices.OrderBy(z => z.Value != 0).ThenBy(z => z.Text).ThenBy(z => z.Value).ToArray();
             ChoiceState = state;
             return CachedChoices;
         }
     }
-    public bool HasChanges => SAV.Inventory[SelectedSlot].ItemId != ItemId || SAV.Inventory[SelectedSlot].Count != Count ||
-        PaintCount != 0 && Paint != LoadedPaint;
+    public bool HasChanges => SlotEditable && (SAV.Inventory[SelectedSlot].ItemId != ItemId ||
+        SAV.Inventory[SelectedSlot].Count != Count || PaintCount != 0 && Paint != LoadedPaint);
 
     protected override bool ShouldRender() => Active;
 
@@ -119,12 +122,19 @@ public partial class InventoryEditor
 
     public void SaveChanges()
     {
+        if (!HasChanges)
+            return;
         if (Count is < 0 or > Item.MaxCount)
             throw new ArgumentException($"Enter a count between 0 and {Item.MaxCount}.");
-        if (HasChanges)
+        var slot = SAV.Inventory[SelectedSlot];
+        var previous = slot.ItemId;
+        if (SAV.Layout.InventoryOnly)
         {
-            var previous = SAV.Inventory[SelectedSlot].ItemId;
-            var slot = SAV.Inventory[SelectedSlot];
+            SAV.SetInventorySlot(SelectedSlot, ItemId, Count);
+            LoadSlot();
+        }
+        else
+        {
             var pending = new Item(new byte[Item.SIZE], slot.PaintEditable) { RawValue = slot.RawValue, Count = slot.Count };
             pending.Set(ItemId, Count);
             if (!pending.IsEmpty && PaintCount != 0 && Paint != LoadedPaint)
@@ -132,10 +142,10 @@ public partial class InventoryEditor
             slot.RawValue = pending.RawValue;
             slot.Count = pending.Count;
             LoadPaint(slot);
-            Revision++;
-            if (previous != SAV.Inventory[SelectedSlot].ItemId)
-                ChoiceRevision++;
         }
+        Revision++;
+        if (previous != slot.ItemId)
+            ChoiceRevision++;
     }
 
     private void SelectSlot(int slot)
@@ -158,11 +168,15 @@ public partial class InventoryEditor
 
     private void CB_Item_Changed(ushort id)
     {
+        if (!SlotEditable || (SAV.Layout.InventoryOnly && !SaveFile.IsKnownInventoryItem(id)))
+            return;
         ItemId = id;
         if (id == 0)
             Count = 0;
         else if (Count == 0)
             Count = 1;
+        if (SAV.Layout.InventoryOnly)
+            return;
         var slot = SAV.Inventory[SelectedSlot];
         var pending = new Item(new byte[Item.SIZE], slot.PaintEditable) { RawValue = slot.RawValue, Count = slot.Count };
         pending.Set(ItemId, Count);
@@ -177,9 +191,11 @@ public partial class InventoryEditor
 
     private void B_Clear_Click()
     {
+        if (!SlotEditable)
+            return;
         if (SAV.Inventory[SelectedSlot].ItemId != 0)
             ChoiceRevision++;
-        SAV.Inventory[SelectedSlot].Set(0, 0);
+        SAV.SetInventorySlot(SelectedSlot, 0, 0);
         Revision++;
         LoadSlot();
     }
