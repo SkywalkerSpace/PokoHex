@@ -27,7 +27,7 @@
     <nav class="tabs" aria-label="Editor tabs">
         @foreach (var tab in Tabs)
         {
-            <button class="@(SelectedTab == tab ? "active" : "")" aria-current="@(SelectedTab == tab ? "page" : null)" disabled="@(Busy || (SAV?.Common.Layout.InventoryOnly == true && tab != "Items"))" @onclick="() => SelectTab(tab)">@tab</button>
+            <button class="@(SelectedTab == tab ? "active" : "")" aria-current="@(SelectedTab == tab ? "page" : null)" disabled="@Busy" @onclick="() => SelectTab(tab)">@tab</button>
         }
     </nav>
     <section class="workspace" inert="@(Busy ? string.Empty : null)">
@@ -37,13 +37,6 @@
                 <h1>PokoHex Save Editor</h1>
                 <p>Open or drag in the save folder containing <strong>G00</strong> and <strong>S00</strong>, or a ZIP of that folder.</p>
                 <p class="muted">Everything happens locally. Your save files stay in your browser. Export downloads a ZIP; your original files are never overwritten but keep backups!</p>
-            </div>
-        }
-        else if (SAV.Common.Layout.InventoryOnly)
-        {
-            <div @key="SAV" class="editors" @onchange="Controls_Changed" @onclick="Controls_Changed">
-                <p class="muted">3.0: inventory editing only. Unrecognized slots and all other save data are preserved.</p>
-                <InventoryEditor @ref="Editor_Items" SAV="SAV.Common" Language="Language" Error="ShowError" Changed="Controls_Changed" />
             </div>
         }
         else

@@ -9,22 +9,26 @@ namespace PokoHex.Tests;
 
 public static class StageSaveTests
 {
-    [Fact]
-    public static void PreserveStaleLinksAndValidatePoints()
+    [Theory]
+    [InlineData(StageSave.Version, 0x58571B)]
+    [InlineData(StageSave.Version605, 0x5907F2)]
+    public static void PreserveStaleLinksAndValidatePoints(uint version, int chunkMap)
     {
         var raw = new byte[StageSave.DataSize];
-        raw.AsSpan(0x58571B, 0x2000).Fill(0xFF);
-        WriteUInt16LittleEndian(raw.AsSpan(0x58571B), 0);
-        WriteInt32LittleEndian(raw.AsSpan(0x58771B), 1);
-        WriteInt32LittleEndian(raw.AsSpan(0x58771F), 2);
+        var pool = chunkMap + 0x2008;
+        var secondPoint = pool + 0xC80000 + 4;
+        raw.AsSpan(chunkMap, 0x2000).Fill(0xFF);
+        WriteUInt16LittleEndian(raw.AsSpan(chunkMap), 0);
+        WriteInt32LittleEndian(raw.AsSpan(chunkMap + 0x2000), 1);
+        WriteInt32LittleEndian(raw.AsSpan(chunkMap + 0x2004), 2);
         // Forward link and a stale link beyond the active pool, as in issue #8.
-        WriteUInt32LittleEndian(raw.AsSpan(0x587723), 1);
-        WriteUInt32LittleEndian(raw.AsSpan(0x587727), 1498);
-        WriteUInt32LittleEndian(raw.AsSpan(0x587733), 5);
-        WriteUInt32LittleEndian(raw.AsSpan(0x587737), 1498);
-        WriteUInt32LittleEndian(raw.AsSpan(0x58773B), 1 << 4);
-        WriteUInt32LittleEndian(raw.AsSpan(0x1207727), 1 << 12);
-        var original = Pack(raw);
+        WriteUInt32LittleEndian(raw.AsSpan(pool), 1);
+        WriteUInt32LittleEndian(raw.AsSpan(pool + 4), 1498);
+        WriteUInt32LittleEndian(raw.AsSpan(pool + 16), 5);
+        WriteUInt32LittleEndian(raw.AsSpan(pool + 20), 1498);
+        WriteUInt32LittleEndian(raw.AsSpan(pool + 24), 1 << 4);
+        WriteUInt32LittleEndian(raw.AsSpan(secondPoint), 1 << 12);
+        var original = Pack(raw, version);
         var stage = StageSave.Read(original);
         Assert.Equal(2, stage.Parts.Length);
         Assert.Equal(1u, stage.Parts[0].Link);
@@ -32,13 +36,13 @@ public static class StageSaveTests
         Assert.False(stage.IsEdited);
         Assert.Equal(original, stage.Write());
 
-        WriteUInt32LittleEndian(raw.AsSpan(0x1207727), 0);
-        Assert.Throws<InvalidDataException>(() => StageSave.Read(Pack(raw)));
-        WriteUInt32LittleEndian(raw.AsSpan(0x1207727), (1 << 12) | 1);
-        Assert.Throws<InvalidDataException>(() => StageSave.Read(Pack(raw)));
+        WriteUInt32LittleEndian(raw.AsSpan(secondPoint), 0);
+        Assert.Throws<InvalidDataException>(() => StageSave.Read(Pack(raw, version)));
+        WriteUInt32LittleEndian(raw.AsSpan(secondPoint), (1 << 12) | 1);
+        Assert.Throws<InvalidDataException>(() => StageSave.Read(Pack(raw, version)));
     }
 
-    private static byte[] Pack(byte[] raw)
+    private static byte[] Pack(byte[] raw, uint version)
     {
         using var output = new MemoryStream();
         output.Write(new byte[StageSave.HeaderSize]);
@@ -46,7 +50,7 @@ public static class StageSaveTests
             zlib.Write(raw);
         var data = output.ToArray();
         WriteUInt32LittleEndian(data, 0x31227687);
-        WriteUInt32LittleEndian(data.AsSpan(4), StageSave.Version);
+        WriteUInt32LittleEndian(data.AsSpan(4), version);
         WriteInt32LittleEndian(data.AsSpan(0x10), data.Length);
         return data;
     }

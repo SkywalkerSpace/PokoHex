@@ -12,15 +12,17 @@ public sealed class StageSave
     public const uint Version = 0x0300018B;
     public const int HeaderSize = 0x124;
     public const int DataSize = 0x83FFDB8;
-    private const int ChunkMap = 0x58571B;
-    private const int ChunkCount = 0x58771B;
-    private const int PartCount = 0x58771F;
-    private const int PartPool = 0x587723;
+    public const uint Version605 = 0x0300025D;
+    private readonly bool IsVersion605;
+    private int ChunkMap => IsVersion605 ? 0x5907F2 : 0x58571B;
+    private int ChunkCount => ChunkMap + 0x2000;
+    private int PartCount => ChunkCount + 4;
+    private int PartPool => PartCount + 4;
     private const int PartCapacity = 0xC8000;
-    private const int Points = 0x1207723;
+    private int Points => PartPool + PartCapacity * MapPart.SIZE;
     private const int Grid = 0x23FFEDC;
     private const int ChunkCells = 0x20000;
-    private const int Buildings = 0x4C6418;
+    private int Buildings => IsVersion605 ? 0x4CEE9D : 0x4C6418;
     private const int BuildingSize = 18;
     private readonly byte[] Original;
     private readonly byte[] Raw;
@@ -41,6 +43,7 @@ public sealed class StageSave
     {
         Original = original;
         Raw = raw;
+        IsVersion605 = ReadUInt32LittleEndian(original.AsSpan(4)) == Version605;
         var count = ReadInt32LittleEndian(raw.AsSpan(PartCount));
         var chunks = ReadInt32LittleEndian(raw.AsSpan(ChunkCount));
         if (count is < 1 or > PartCapacity || chunks is < 1 or > 256 || Grid + (long)chunks * ChunkCells * 3 > raw.Length)
@@ -203,6 +206,9 @@ public sealed class StageSave
         if (chunk != part.Chunk)
         {
             AddValue(writes, Points + part.Handle * 4, (uint)(part.Index << 12) | (uint)chunk, 4);
+            if (IsVersion605 && Parts.Any(p => (p.Chunk == part.Chunk || p.Chunk == chunk) &&
+                    (p.Bounds.Width == 0 || p.Bounds.Height == 0 || p.Bounds.Depth == 0)))
+                throw new ArgumentException("Moving across these chunks would rewrite links for an unrecognized object.");
             // The game rebuilds these chains on load. Keep them valid in the export too.
             foreach (var group in Parts.Where(p => p.Chunk == part.Chunk || p.Chunk == chunk)
                          .GroupBy(p => p == part ? chunk : p.Chunk))
@@ -265,7 +271,8 @@ public sealed class StageSave
 
     public static StageSave Read(byte[] data)
     {
-        if (data.Length < HeaderSize || ReadUInt32LittleEndian(data) != 0x31227687 || ReadUInt32LittleEndian(data.AsSpan(4)) != Version)
+        if (data.Length < HeaderSize || ReadUInt32LittleEndian(data) != 0x31227687 ||
+            ReadUInt32LittleEndian(data.AsSpan(4)) is not (Version or Version605))
             throw new InvalidDataException("Map editing is not available for this stage version.");
         var length = ReadInt32LittleEndian(data.AsSpan(0x10));
         if (length <= HeaderSize || length > data.Length)

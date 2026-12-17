@@ -9,21 +9,22 @@ public sealed class PlayerAbilities
     public const int ReactionCount = 128;
     public const int SkillWheelCount = 8;
     public const int ReactionWheelCount = 24;
-    public const int SIZE = SkillCount * Skill.SIZE + SkillWheelCount + ReactionCount + ReactionWheelCount * 2;
+    internal const int ReactionTableEnd = SkillCount * Skill.SIZE + SkillWheelCount + ReactionCount;
+    public const int SIZE = ReactionTableEnd + ReactionWheelCount * 2;
     private readonly Memory<byte> SkillWheel;
     private readonly Memory<byte> ReactionWheel;
     private readonly Memory<byte> FunctionFlags;
     public Skill[] Skills { get; }
     public Reaction[] Reactions { get; }
 
-    internal PlayerAbilities(Memory<byte> raw, Memory<byte> functionFlags)
+    internal PlayerAbilities(Memory<byte> raw, Memory<byte> reactionWheel, Memory<byte> functionFlags)
     {
         FunctionFlags = functionFlags;
         Skills = Enumerable.Range(0, SkillCount).Select(i => new Skill(i, raw.Slice(i * Skill.SIZE, Skill.SIZE))).ToArray();
         SkillWheel = raw.Slice(SkillCount * Skill.SIZE, SkillWheelCount);
         var reactions = SkillCount * Skill.SIZE + SkillWheelCount;
         Reactions = Enumerable.Range(0, ReactionCount).Select(i => new Reaction(i, raw.Slice(reactions + i, 1))).ToArray();
-        ReactionWheel = raw.Slice(reactions + ReactionCount, ReactionWheelCount * 2);
+        ReactionWheel = reactionWheel;
     }
 
     public bool RockSmashFoodUnlocked => (FunctionFlags.Span[9] & 4) != 0 && (FunctionFlags.Span[15] & 32) != 0;

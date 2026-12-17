@@ -55,7 +55,7 @@ public partial class InventoryEditor
             var state = (SAV, strings, ChoiceRevision, extra);
             if (ChoiceState == state)
                 return CachedChoices;
-            var choices = SAV.Layout.InventoryOnly
+            var choices = SAV.Layout.PreserveUnknownInventory
                 ? strings.ItemDataSource.Where(z => SaveFile.IsKnownInventoryItem(z.Value))
                 : strings.ItemDataSource.Concat(SAV.Inventory.Select(z => z.ItemId).Append(ItemId).Distinct()
                     .Where(id => !CatalogIds.Contains(id)).Select(id => new ItemInfo(id, SpriteUtil.GetItemName(id))));
@@ -128,17 +128,19 @@ public partial class InventoryEditor
             throw new ArgumentException($"Enter a count between 0 and {Item.MaxCount}.");
         var slot = SAV.Inventory[SelectedSlot];
         var previous = slot.ItemId;
-        if (SAV.Layout.InventoryOnly)
+        var pending = new Item(new byte[Item.SIZE], slot.PaintEditable) { RawValue = slot.RawValue, Count = slot.Count };
+        pending.Set(ItemId, Count);
+        if (!pending.IsEmpty && PaintCount != 0 && Paint != LoadedPaint)
+            pending.Paint = Paint;
+        if (SAV.Layout.PreserveUnknownInventory)
         {
             SAV.SetInventorySlot(SelectedSlot, ItemId, Count);
+            if (slot.RawValue != pending.RawValue)
+                slot.RawValue = pending.RawValue;
             LoadSlot();
         }
         else
         {
-            var pending = new Item(new byte[Item.SIZE], slot.PaintEditable) { RawValue = slot.RawValue, Count = slot.Count };
-            pending.Set(ItemId, Count);
-            if (!pending.IsEmpty && PaintCount != 0 && Paint != LoadedPaint)
-                pending.Paint = Paint;
             slot.RawValue = pending.RawValue;
             slot.Count = pending.Count;
             LoadPaint(slot);
@@ -168,15 +170,13 @@ public partial class InventoryEditor
 
     private void CB_Item_Changed(ushort id)
     {
-        if (!SlotEditable || (SAV.Layout.InventoryOnly && !SaveFile.IsKnownInventoryItem(id)))
+        if (!SlotEditable || (SAV.Layout.PreserveUnknownInventory && !SaveFile.IsKnownInventoryItem(id)))
             return;
         ItemId = id;
         if (id == 0)
             Count = 0;
         else if (Count == 0)
             Count = 1;
-        if (SAV.Layout.InventoryOnly)
-            return;
         var slot = SAV.Inventory[SelectedSlot];
         var pending = new Item(new byte[Item.SIZE], slot.PaintEditable) { RawValue = slot.RawValue, Count = slot.Count };
         pending.Set(ItemId, Count);

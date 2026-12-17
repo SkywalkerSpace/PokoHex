@@ -129,9 +129,9 @@ public partial class Main : IAsyncDisposable
         Editor_Flags = null;
         MapOpened = false;
         PhotosOpened = false;
-        SelectedTab = save.Common.Layout.InventoryOnly ? "Items" : "Player";
+        SelectedTab = "Player";
         PlayerSection = "Skills";
-        Status = save.Common.Layout.InventoryOnly ? $"Loaded: {name} (inventory only)." : $"Loaded: {PlayerName}.";
+        Status = $"Loaded: {PlayerName}.";
     }
 
     private async Task Menu_Export_Click()
@@ -173,8 +173,6 @@ public partial class Main : IAsyncDisposable
 
     private void SelectTab(string tab)
     {
-        if (SAV?.Common.Layout.InventoryOnly == true && tab != "Items")
-            return;
         try
         {
             Editor_Flags?.SaveChanges();

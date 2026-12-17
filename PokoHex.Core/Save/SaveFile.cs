@@ -32,7 +32,7 @@ public sealed class SaveFile
         Layout = layout;
         Inventory = Enumerable.Range(0, layout.InventoryCount)
             .Select(i => new Item(Data.AsMemory(layout.InventoryOffset + (i * Item.SIZE), Item.SIZE),
-                layout.Version == SaveLayout.Version381.Version,
+                layout.ObtainedItemsOffset != 0,
                 layout.ObtainedItemsOffset != 0 ? Data.AsMemory(layout.ObtainedItemsOffset, SaveLayout.ObtainedItemsCount) : default)).ToArray();
         Villagers = Enumerable.Range(0, layout.VillagerCount)
             .Select(i => new Villager(i, Data.AsMemory(i * Villager.SIZE, Villager.SIZE),
@@ -49,7 +49,8 @@ public sealed class SaveFile
                 Data.AsMemory(layout.RecipeOffset, Catalogue.RecipeCount * Catalogue.RecipeSize),
                 Data.AsMemory(layout.CookingOffset, Catalogue.CookingCount));
         if (layout.PlayerAbilitiesOffset != 0)
-            Abilities = new PlayerAbilities(Data.AsMemory(layout.PlayerAbilitiesOffset, PlayerAbilities.SIZE),
+            Abilities = new PlayerAbilities(Data.AsMemory(layout.PlayerAbilitiesOffset, PlayerAbilities.ReactionTableEnd),
+                Data.AsMemory(layout.ReactionWheelOffset, PlayerAbilities.ReactionWheelCount * 2),
                 Data.AsMemory(layout.FunctionFlagsOffset, FunctionFlags.SIZE));
     }
 
@@ -69,11 +70,9 @@ public sealed class SaveFile
 
     public string PlayerName
     {
-        get => Layout.InventoryOnly ? string.Empty : ReadName(GetNameOffset());
+        get => ReadName(GetNameOffset());
         set
         {
-            if (Layout.InventoryOnly)
-                throw new InvalidOperationException("Player name editing is not available.");
             if (string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl))
                 throw new ArgumentException("Enter a name without control characters.");
             var bytes = Encoding.GetBytes(value);
@@ -152,38 +151,28 @@ public sealed class SaveFile
         return id == 0 ? value == 0 && slot[4] == 0 : IsKnownInventoryItem(id);
     }
 
-    public bool CanEditInventorySlot(int slot) => !Layout.InventoryOnly || IsEditableSlot(OriginalSlot(slot));
+    public bool CanEditInventorySlot(int slot) => !Layout.PreserveUnknownInventory || IsEditableSlot(OriginalSlot(slot));
 
     public void SetInventorySlot(int slot, ushort id, int count)
     {
         if (!CanEditInventorySlot(slot))
             throw new ArgumentException("This slot contains an unrecognized item and must be preserved.");
-        if (Layout.InventoryOnly && !IsKnownInventoryItem(id))
+        if (Layout.PreserveUnknownInventory && !IsKnownInventoryItem(id))
             throw new ArgumentException("Choose an item from the catalogue.");
         Inventory[slot].Set(id, count);
     }
 
-    private void VerifyInventoryOnlyChanges()
+    private void VerifyInventoryChanges()
     {
         var start = Layout.InventoryOffset;
-        var end = start + Inventory.Length * Item.SIZE;
-        if (!Data.AsSpan(0, start).SequenceEqual(OriginalData.AsSpan(0, start)) ||
-            !Data.AsSpan(end).SequenceEqual(OriginalData.AsSpan(end)))
-            throw new InvalidDataException("Only inventory edits are supported for this save version.");
         for (int i = 0; i < Inventory.Length; i++)
         {
             var previous = OriginalSlot(i);
             var current = Data.AsSpan(start + i * Item.SIZE, Item.SIZE);
             if (current.SequenceEqual(previous))
                 continue;
-            var item = Inventory[i];
             if (!IsEditableSlot(previous) || !IsEditableSlot(current))
                 throw new InvalidDataException("Unrecognized inventory slots must be preserved.");
-            // Preserve a stack's metadata on a count edit; replacements start without variant bits.
-            var oldValue = ReadUInt32LittleEndian(previous);
-            var oldId = oldValue & Item.ItemIdMask;
-            if (item.ItemId == oldId ? item.RawValue != oldValue : item.RawValue != item.ItemId)
-                throw new InvalidDataException("Editing item metadata is not supported for this save version.");
         }
     }
 
@@ -191,8 +180,8 @@ public sealed class SaveFile
     {
         if (!IsEdited)
             return (byte[])Original.Clone();
-        if (Layout.InventoryOnly)
-            VerifyInventoryOnlyChanges();
+        if (Layout.PreserveUnknownInventory)
+            VerifyInventoryChanges();
 
         using var compressed = new MemoryStream();
         using (var zlib = new ZLibStream(compressed, CompressionLevel.SmallestSize, true))

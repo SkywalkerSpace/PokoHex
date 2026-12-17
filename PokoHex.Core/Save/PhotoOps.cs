@@ -32,7 +32,8 @@ public sealed class PhotoOps(PhotoHistory history, ScreenshotSave screenshots)
     {
         if (!PhotoOpInfo.IsPublic(id))
             return "Select a Photo Op.";
-        return GetPhotos(id).Any(z => !z.CanReset) ? "This Photo Op has unsupported photo data." : null;
+        return Screenshots.HasSecondaryPhotos || GetPhotos(id).Any(z => !Screenshots.CanReset(z))
+            ? "This save contains photo data that cannot safely be reset." : null;
     }
 
     public bool CanReset(int id) => GetResetError(id) == null && (IsCompleted(id) || GetPhotos(id).Length != 0);
