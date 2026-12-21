@@ -41,6 +41,7 @@ public partial class InventoryEditor
     private ItemInfo[] CachedChoices = [];
     private int InventoryCount => InventoryStart == 0 ? SaveLayout.MainInventoryCount : SAV.Inventory.Length - InventoryStart;
     private bool SlotEditable => SAV.CanEditInventorySlot(SelectedSlot);
+    private bool UnknownCountEditable => SAV.CanEditUnknownInventoryCount(SelectedSlot);
     private ItemInfo[] Choices
     {
         get
@@ -64,8 +65,9 @@ public partial class InventoryEditor
             return CachedChoices;
         }
     }
-    public bool HasChanges => SlotEditable && (SAV.Inventory[SelectedSlot].ItemId != ItemId ||
-        SAV.Inventory[SelectedSlot].Count != Count || PaintCount != 0 && Paint != LoadedPaint);
+    public bool HasChanges => SlotEditable
+        ? SAV.Inventory[SelectedSlot].ItemId != ItemId || SAV.Inventory[SelectedSlot].Count != Count || PaintCount != 0 && Paint != LoadedPaint
+        : UnknownCountEditable && SAV.Inventory[SelectedSlot].Count != Count;
 
     protected override bool ShouldRender() => Active;
 
@@ -124,6 +126,12 @@ public partial class InventoryEditor
     {
         if (!HasChanges)
             return;
+        if (UnknownCountEditable)
+        {
+            SAV.SetUnknownInventoryCount(SelectedSlot, Count);
+            Revision++;
+            return;
+        }
         if (Count is < 0 or > Item.MaxCount)
             throw new ArgumentException($"Enter a count between 0 and {Item.MaxCount}.");
         var slot = SAV.Inventory[SelectedSlot];

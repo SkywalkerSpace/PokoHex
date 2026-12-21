@@ -77,11 +77,17 @@ public static class SaveFolderTests
             Assert.Equal((ushort)7, save.Common.Inventory[0].ItemId);
             Assert.True(save.Common.CanEditInventorySlot(0));
             Assert.False(save.Common.CanEditInventorySlot(1));
+            Assert.False(save.Common.CanEditUnknownInventoryCount(0));
+            Assert.True(save.Common.CanEditUnknownInventoryCount(1));
             Assert.Throws<ArgumentException>(() => save.Common.SetInventorySlot(1, 0, 0));
+            Assert.Throws<ArgumentException>(() => save.Common.SetInventorySlot(1, 8191, 1));
             Assert.Throws<ArgumentException>(() => save.Common.SetInventorySlot(0, 8191, 1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => save.Common.SetUnknownInventoryCount(1, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => save.Common.SetUnknownInventoryCount(1, 100));
 
             var expected = (byte[])save.Common.Data.Clone();
             expected[inventory + 4] = 25;
+            expected[inventory + 9] = 99;
             const int secondary = inventory + 120 * 5;
             WriteUInt32LittleEndian(expected.AsSpan(secondary), 404u);
             expected[secondary + 4] = 3;
@@ -92,6 +98,7 @@ public static class SaveFolderTests
             expected[0x40FB19 + 7] = 1;
             expected[0x40FC18] = 7;
             save.Common.SetInventorySlot(0, 7, 25);
+            save.Common.SetUnknownInventoryCount(1, 99);
             save.Common.SetInventorySlot(120, 404, 3);
             save.Common.LifeCoins = 240;
             save.Common.PlayerName = "Test";
@@ -101,6 +108,10 @@ public static class SaveFolderTests
             using var exported = SaveArchive.WriteZip(save);
             var reopened = SaveArchive.ReadZip(exported);
             Assert.Equal(expected, reopened.Common.Data);
+            reopened.Common.SetUnknownInventoryCount(1, 1);
+            using var exportedAgain = SaveArchive.WriteZip(reopened);
+            expected[inventory + 9] = 1;
+            Assert.Equal(expected, SaveArchive.ReadZip(exportedAgain).Common.Data);
             var output = reopened.ExportFiles();
             Assert.Equal(source.Count, output.Count);
             foreach (var (path, data) in source)
@@ -109,12 +120,63 @@ public static class SaveFolderTests
                     Assert.Equal(data, output[path.Replace('/', Path.DirectorySeparatorChar)]);
             }
 
-            save.Common.Inventory[1].Count = 1;
+            save.Common.Inventory[1].Count = 0;
             Assert.Throws<InvalidDataException>(() => save.ExportFiles());
-            save.Common.Inventory[1].Count = 77;
+            save.Common.Inventory[1].Count = 100;
+            Assert.Throws<InvalidDataException>(() => save.ExportFiles());
+            save.Common.Inventory[1].Count = 99;
+            save.Common.Inventory[1].RawValue ^= 0x10000000u;
+            Assert.Throws<InvalidDataException>(() => save.ExportFiles());
+            save.Common.Inventory[1].RawValue = 0x90001FFFu;
+            save.Common.Inventory[1].ItemId = 7;
+            Assert.Throws<InvalidDataException>(() => save.ExportFiles());
+            save.Common.Inventory[1].RawValue = 0x90001FFFu;
             save.Common.Inventory[0].RawValue = 8191;
             Assert.Throws<InvalidDataException>(() => save.ExportFiles());
         }
+    }
+
+    [Fact]
+    public static void EditAndExportUnknownVersion600SecondaryBarCount()
+    {
+        const int slot = SaveLayout.MainInventoryCount;
+        var layout = SaveLayout.Version600;
+        var offset = layout.InventoryOffset + slot * Item.SIZE;
+        var save = SaveArchive.ReadFiles(GetFiles(layout, initialize: raw =>
+        {
+            WriteUInt32LittleEndian(raw.AsSpan(offset), 0x90001FFFu);
+            raw[offset + 4] = 100;
+        }));
+        save.Common.SetInventorySlot(0, 7, 2);
+        using var unchangedCount = SaveArchive.WriteZip(save);
+        var reopened = SaveArchive.ReadZip(unchangedCount);
+        Assert.Equal(100, reopened.Common.Inventory[slot].Count);
+
+        Assert.True(reopened.Common.CanEditUnknownInventoryCount(slot));
+        Assert.False(reopened.Common.CanEditInventorySlot(slot));
+        var expected = (byte[])reopened.Common.Data.Clone();
+        expected[offset + 4] = 99;
+        reopened.Common.SetUnknownInventoryCount(slot, 99);
+        using var edited = SaveArchive.WriteZip(reopened);
+        Assert.Equal(expected, SaveArchive.ReadZip(edited).Common.Data);
+    }
+
+    [Fact]
+    public static void KeepUnrecognizedVersion600SlotWithoutItemIdLocked()
+    {
+        const int slot = 2;
+        var layout = SaveLayout.Version600;
+        var offset = layout.InventoryOffset + slot * Item.SIZE;
+        var save = SaveArchive.ReadFiles(GetFiles(layout, initialize: raw =>
+        {
+            WriteUInt32LittleEndian(raw.AsSpan(offset), 0x80000000u);
+            raw[offset + 4] = 2;
+        }));
+
+        Assert.False(save.Common.CanEditUnknownInventoryCount(slot));
+        Assert.Throws<ArgumentException>(() => save.Common.SetUnknownInventoryCount(slot, 1));
+        save.Common.Inventory[slot].Count = 1;
+        Assert.Throws<InvalidDataException>(() => save.ExportFiles());
     }
 
     [Theory]

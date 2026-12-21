@@ -9,6 +9,7 @@ namespace PokoHex.Core;
 
 public sealed class SaveFile
 {
+    public const int MaxUnknownInventoryCount = 99;
     private const uint Magic = 0x31227687;
     private static readonly UTF8Encoding Encoding = new(false, true);
     private readonly byte[] Original;
@@ -153,6 +154,26 @@ public sealed class SaveFile
 
     public bool CanEditInventorySlot(int slot) => !Layout.PreserveUnknownInventory || IsEditableSlot(OriginalSlot(slot));
 
+    public bool CanEditUnknownInventoryCount(int slot) => Layout.PreserveUnknownInventory &&
+        (uint)slot < (uint)Inventory.Length && IsUnknownInventoryItem(OriginalSlot(slot));
+
+    private static bool IsUnknownInventoryItem(ReadOnlySpan<byte> slot)
+    {
+        var id = (ushort)(ReadUInt32LittleEndian(slot) & Item.ItemIdMask);
+        return id != 0 && !IsKnownInventoryItem(id);
+    }
+
+    public void SetUnknownInventoryCount(int slot, int count)
+    {
+        if (!CanEditUnknownInventoryCount(slot))
+            throw new ArgumentException("This slot does not support count-only editing.");
+        if (!IsValidUnknownInventoryCount(count))
+            throw new ArgumentOutOfRangeException(nameof(count), $"Enter a count between 1 and {MaxUnknownInventoryCount}.");
+        Inventory[slot].Count = (byte)count;
+    }
+
+    private static bool IsValidUnknownInventoryCount(int count) => count is >= 1 and <= MaxUnknownInventoryCount;
+
     public void SetInventorySlot(int slot, ushort id, int count)
     {
         if (!CanEditInventorySlot(slot))
@@ -171,8 +192,10 @@ public sealed class SaveFile
             var current = Data.AsSpan(start + i * Item.SIZE, Item.SIZE);
             if (current.SequenceEqual(previous))
                 continue;
+            if (CanEditUnknownInventoryCount(i) && IsValidUnknownInventoryCount(current[4]) && current[..4].SequenceEqual(previous[..4]))
+                continue;
             if (!IsEditableSlot(previous) || !IsEditableSlot(current))
-                throw new InvalidDataException("Unrecognized inventory slots must be preserved.");
+                throw new InvalidDataException("Unrecognized inventory slots must be preserved except for valid count-only edits.");
         }
     }
 

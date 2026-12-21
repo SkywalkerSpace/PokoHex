@@ -11,7 +11,16 @@
     {
         <fieldset class="details"><legend>Selected slot</legend>
             <p>@(InventoryStart == 0 ? "Slot" : "Secondary bar slot") @(SelectedSlot - InventoryStart + 1) of @InventoryCount</p>
-            <p>Unrecognized item or slot data (ID @ItemId). This slot is locked and will be exported unchanged.</p>
+            @if (UnknownCountEditable)
+            {
+                <p>Unrecognized item (ID @ItemId). Only the count can be changed; all other item data is preserved.</p>
+                <label for="item-count">Count:</label><input id="item-count" type="number" min="1" max="@SaveFile.MaxUnknownInventoryCount" @bind="Count" @bind:event="oninput" @bind:after="NotifyChanged" />
+                <div class="buttons"><button class="primary" @onclick="B_Set_Click">Set</button></div>
+            }
+            else
+            {
+                <p>Unrecognized item or slot data (ID @ItemId). This slot is locked and will be exported unchanged.</p>
+            }
         </fieldset>
     }
     else

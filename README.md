@@ -20,7 +20,7 @@ Self-host the web editor
 
 With the .NET 10 SDK installed, run `sh PokoHex.Web/publish-static.sh` from the repository root. The static site is generated in `artifacts/web/wwwroot/`. Serve that directory with Nginx (or copy its contents to the document root), with `index.html` as the index. Enable Nginx's `mime.types` so `.wasm` is served as `application/wasm`. No .NET runtime is needed on the web server.
 
-The web editor supports 3.0 saves with common format `0x02000258` from a folder or ZIP. The existing player, inventory, villager, map, flag, Photo Ops, and catalogue editors are available. Unrecognized inventory slots are locked and checked at ZIP export. Existing map edit restrictions still apply, and Photo Ops reset is disabled when unsupported photo data would make it unsafe. The editor uses the bundled item and feature catalogues; this does not add every new 3.0 entry.
+The web editor supports 3.0 saves with common format `0x02000258` from a folder or ZIP. The existing player, inventory, villager, map, flag, Photo Ops, and catalogue editors are available. Unrecognized items in the main inventory and secondary bar allow count-only edits (1–99); they cannot be replaced or cleared. ZIP export preserves all other item data and keeps other unrecognized slots unchanged. Existing map edit restrictions still apply, and Photo Ops reset is disabled when unsupported photo data would make it unsafe. The editor uses the bundled item and feature catalogues; this does not add every new 3.0 entry.
 
 ## Other
 
